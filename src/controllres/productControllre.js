@@ -46,7 +46,7 @@ export async function getProductsController(req, res) {
       category
     });
 
-    // total count
+    // total count (NO LIMIT here – correct)
     const [[{ total }]] = await db.query(
       `SELECT COUNT(*) as total
        FROM Products p
@@ -57,6 +57,7 @@ export async function getProductsController(req, res) {
 
     res.json({
       data: products,
+      total,                                // 🔥 ADD THIS
       totalPages: Math.ceil(total / limit),
       currentPage: page
     });
