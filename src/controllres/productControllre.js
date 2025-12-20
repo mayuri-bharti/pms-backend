@@ -6,6 +6,8 @@ import { getAllProductsForReport ,getProductsWithCount} from '../models/productM
 import db from '../db/dbConnection.js';
 import ExcelJS from 'exceljs';
 import { Parser } from 'json2csv';
+import { Readable } from "stream";
+
 
 
 
