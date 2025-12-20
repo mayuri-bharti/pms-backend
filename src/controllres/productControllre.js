@@ -82,72 +82,38 @@ export async function deleteProductController(req, res) {
 
 
 
-export async function bulkUploadProductsController(req, res) {
-  const filePath = req.file.path;
-  const products = [];
-  const BATCH_SIZE = 100;
 
+
+export const bulkUploadProductsController = async (req, res) => {
   try {
-    // ✅ Load all categories once (name → id map)
-    const [categories] = await db.query(
-      'SELECT id, name FROM Categories'
-    );
+    if (!req.file) {
+      return res.status(400).json({ error: "CSV file required" });
+    }
 
-    const categoryMap = {};
-    categories.forEach(c => {
-      categoryMap[c.name.toLowerCase()] = c.id;
-    });
+    const results = [];
+    const stream = Readable.from(req.file.buffer.toString());
 
-    fs.createReadStream(filePath)
+    stream
       .pipe(csv())
-      .on('data', (row) => {
-        const categoryName = row.category?.toLowerCase();
-
-        // ❌ Invalid category name
-        if (!categoryMap[categoryName]) {
-          throw new Error(`Invalid category: ${row.category}`);
+      .on("data", (data) => results.push(data))
+      .on("end", async () => {
+        for (const row of results) {
+          await db.query(
+            "INSERT INTO Products (name, price, CategoryId) VALUES (?, ?, ?)",
+            [row.name, row.price, row.CategoryId]
+          );
         }
 
-        products.push({
-          unique_id: uuidv4(),
-          name: row.name,
-          image: row.image || null,
-          price: Number(row.price),
-          CategoryId: categoryMap[categoryName]
+        res.json({
+          message: "Products uploaded successfully",
+          count: results.length,
         });
-      })
-      .on('end', async () => {
-        try {
-          for (let i = 0; i < products.length; i += BATCH_SIZE) {
-            const batch = products.slice(i, i + BATCH_SIZE);
-            await bulkInsertProducts(batch);
-          }
-
-          fs.unlinkSync(filePath);
-
-          res.json({
-            message: 'Bulk upload successful',
-            inserted: products.length
-          });
-
-        } catch (err) {
-          fs.unlinkSync(filePath);
-          res.status(400).json({
-            error: 'Bulk upload failed',
-            reason: err.message
-          });
-        }
-      })
-      .on('error', (err) => {
-        fs.unlinkSync(filePath);
-        res.status(500).json({ error: err.message });
       });
-
   } catch (err) {
-    fs.unlinkSync(filePath);
-    res.status(400).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: err.message });
   }
-}
+};
 
 
 
