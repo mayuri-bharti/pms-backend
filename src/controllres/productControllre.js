@@ -7,7 +7,7 @@ import db from '../db/dbConnection.js';
 import ExcelJS from 'exceljs';
 import { Parser } from 'json2csv';
 import { Readable } from "stream";
-
+import pool from "../config/db.js";
 
 
 
@@ -86,29 +86,36 @@ export async function deleteProductController(req, res) {
 
 
 
+
+
+
 export const bulkUploadProductsController = async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ error: "CSV file required" });
+      return res.status(400).json({ error: "CSV file is required" });
     }
 
-    const results = [];
+    const products = [];
+
     const stream = Readable.from(req.file.buffer.toString());
 
     stream
       .pipe(csv())
-      .on("data", (data) => results.push(data))
+      .on("data", (row) => {
+        products.push(row);
+      })
       .on("end", async () => {
-        for (const row of results) {
-          await db.query(
-            "INSERT INTO Products (name, price, CategoryId) VALUES (?, ?, ?)",
-            [row.name, row.price, row.CategoryId]
+        for (const p of products) {
+          await pool.query(
+            `INSERT INTO Products (name, price, CategoryId)
+             VALUES (?, ?, ?)`,
+            [p.name, p.price, p.CategoryId]
           );
         }
 
         res.json({
-          message: "Products uploaded successfully",
-          count: results.length,
+          success: true,
+          inserted: products.length,
         });
       });
   } catch (err) {
@@ -116,6 +123,7 @@ export const bulkUploadProductsController = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
 
 
 
