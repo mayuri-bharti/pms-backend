@@ -97,33 +97,45 @@ export const bulkUploadProductsController = async (req, res) => {
 
     const products = [];
 
-    const stream = Readable.from(req.file.buffer.toString());
+    // use buffer directly
+    const stream = Readable.from(req.file.buffer);
 
     stream
       .pipe(csv())
       .on("data", (row) => {
-        products.push(row);
+        products.push({
+          unique_id: uuidv4(),
+          name: row.name,
+          image: row.image || null,
+          price: Number(row.price),
+          CategoryId: Number(row.CategoryId)
+        });
       })
       .on("end", async () => {
         for (const p of products) {
-          await pool.query(
-            `INSERT INTO Products (name, price, CategoryId)
-             VALUES (?, ?, ?)`,
-            [p.name, p.price, p.CategoryId]
+          await db.query(
+            `INSERT INTO Products 
+             (unique_id, name, image, price, CategoryId, createdAt, updatedAt)
+             VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+            [p.unique_id, p.name, p.image, p.price, p.CategoryId]
           );
         }
 
         res.json({
           success: true,
-          inserted: products.length,
+          inserted: products.length
         });
+      })
+      .on("error", (err) => {
+        console.error(err);
+        res.status(500).json({ error: "CSV parsing failed" });
       });
+
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
   }
 };
-
 
 
 
